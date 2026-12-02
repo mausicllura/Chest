@@ -24,15 +24,26 @@ jobs:
         with:
           gradle-version: 8.9
 
-      # Ищем папку с settings.gradle(.kts), где бы она ни лежала в репозитории
-      - name: Find project dir
+      # Если проект уже лежит в репозитории - используем его,
+      # если нет - распаковываем zip из репозитория
+      - name: Find or unpack project
         id: find
         run: |
           f=$(find . -maxdepth 3 \( -name settings.gradle.kts -o -name settings.gradle \) -not -path './.git/*' | head -n1)
           if [ -z "$f" ]; then
-            echo "settings.gradle(.kts) не найден. Структура репозитория:"; find . -not -path './.git/*' | head -50; exit 1
+            z=$(find . -maxdepth 2 -name '*.zip' -not -path './.git/*' | head -n1)
+            if [ -z "$z" ]; then
+              echo "Нет ни проекта, ни zip-файла. Структура репозитория:"; find . -not -path './.git/*' | head -50; exit 1
+            fi
+            echo "Распаковываю $z"
+            mkdir -p /tmp/proj
+            unzip -q "$z" -d /tmp/proj
+            f=$(find /tmp/proj -maxdepth 3 \( -name settings.gradle.kts -o -name settings.gradle \) | head -n1)
+            if [ -z "$f" ]; then
+              echo "В zip нет settings.gradle(.kts)"; find /tmp/proj | head -50; exit 1
+            fi
           fi
-          d=$(dirname "$f")
+          d=$(cd "$(dirname "$f")" && pwd)
           echo "Проект найден в: $d"
           echo "dir=$d" >> "$GITHUB_OUTPUT"
 
